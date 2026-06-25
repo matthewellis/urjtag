@@ -401,6 +401,25 @@ ft2232_generic_init (urj_cable_t *cable)
     params->low_byte_value = 0;
     params->low_byte_dir = 0;
 
+    /* Honor the trst=/reset= cable params (parsed in ft2232_connect; -1 = unused).
+       Only low-byte bits 4-7 are permitted -- bits 0-3 are the MPSSE TCK/TDI/TDO/TMS
+       and must not be clobbered. Drive the pin as an output so the signal layer can
+       assert/deassert /TRST (/SRST), mirroring ft4232_generic_init. This lets a board
+       that routes /TRST or /SRST to a spare ADBUS pin -- e.g. the Rigol DS1000E/D
+       series, whose BF531 holds /TRST low -- be released with `cable FT2232 ... trst=4`
+       instead of needing a dedicated cable entry. Default (no param) is unchanged. */
+    params->signals = 0;
+    if (params->bit_trst > 3)
+    {
+        params->low_byte_dir |= (1 << params->bit_trst);
+        params->signals |= URJ_POD_CS_TRST;
+    }
+    if (params->bit_reset > 3)
+    {
+        params->low_byte_dir |= (1 << params->bit_reset);
+        params->signals |= URJ_POD_CS_RESET;
+    }
+
     /* Set Data Bits Low Byte
        TCK = 0, TMS = 1, TDI = 0 */
     urj_tap_cable_cx_cmd_queue (cmd_root, 0);
@@ -421,11 +440,9 @@ ft2232_generic_init (urj_cable_t *cable)
 
     ft2232_set_frequency (cable, FT2232_MAX_TCK_FREQ);
 
-    params->bit_trst = -1;      /* not used */
-    params->bit_reset = -1;     /* not used */
-
+    /* NB: bit_trst/bit_reset were set from the trst=/reset= params in ft2232_connect
+       (default -1 = unused). Do NOT reset them here -- that discarded the params. */
     params->last_tdo_valid = 0;
-    params->signals = 0;
 
     return URJ_STATUS_OK;
 }
